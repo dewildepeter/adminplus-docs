@@ -208,13 +208,15 @@ De enige plek in de codebase die `router.events` gebruikt is `nav.component.ts`,
 
 ### Fase 3 - Zoneless (Angular 22, gestart 20 augustus 2026)
 
-🟡 **Deels voltooid** — zie [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md) voor het volledige verslag.
+✅ **Voltooid** — zie [ZONELESS_MIGRATION.md](../done/ZONELESS_MIGRATION.md) voor het volledige verslag.
 
 4. ✅ App.module → `provideZonelessChangeDetection()` toegevoegd aan `AppModule.providers` (bleef NgModule-bootstrap, geen `app.config.ts` nodig)
    - ✅ `"zone.js"` uit de build-polyfills gehaald, `ng build --configuration production` bevestigt de polyfills-bundle kromp van 36.29 kB naar 494 bytes
    - ✅ Audit van `setTimeout`/`NgZone`/`ChangeDetectorRef` in productiecode: geen risicopunten, alle callbacks schrijven al naar signals dankzij de eerdere OnPush/form-migraties
-   - 🔄 Test setup (`test.ts`/Karma) draait bewust nog op `zone.js` — zoneless `TestBed`-tests vereisen `provideZonelessChangeDetection()` per spec-bestand, een aparte sessie met de gebruiker (lokale `npm test`)
-   - 🔄 Handmatige smoke-test van risico-schermen (token-refresh, scenario-herberekening, Material dialogs, grafieken) — nog door de gebruiker te doen
+   - ✅ Test setup — `provideZonelessChangeDetection()` toegevoegd aan alle 55 `.spec.ts`-bestanden (`TestBed.configureTestingModule`)
+   - ✅ Handmatige smoke-test van risico-schermen (token-refresh, scenario-herberekening, Material dialogs, grafieken) — uitgevoerd door de gebruiker, akkoord
+   - ✅ `npm test` lokaal door de gebruiker gedraaid — geslaagd
+   - ✅ `zone.js` volledig verwijderd (ook uit tests) — `nav.component.spec.ts` (enige spec met `fakeAsync`/`tick`/`waitForAsync`) omgezet naar `async`/`await fixture.whenStable()`, daarna `zone.js` verwijderd uit `test.ts`, `angular.json` en `package.json`; Karma-builder ook gemigreerd naar `@angular/build:karma`
 
 ---
 
@@ -225,12 +227,11 @@ De enige plek in de codebase die `router.events` gebruikt is `nav.component.ts`,
 1. ✅ Route data → `toSignal()` (2 bestanden, alle tests slagen!) 🎉
 2. ✅ Form valueChanges → `toSignal()` + `effect()` (12 bestanden, 20 augustus 2026)
 3. ✅ Base components evalueren (bestaan niet meer)
-4. ✅ Zoneless bootstrap (productiebuild, 20 augustus 2026) — zie [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md)
+4. ✅ Zoneless migratie (bootstrap + 55 spec-bestanden + smoke-test, 20 augustus 2026) — zie [ZONELESS_MIGRATION.md](../done/ZONELESS_MIGRATION.md)
 
 ### **Wat optioneel later te doen:**
 
 5. 🔄 Services evalueren voor signal-based API's (grote refactor)
-6. 🔄 Zoneless test-infrastructuur (Karma/`test.ts` → per-spec `provideZonelessChangeDetection()`) en handmatige smoke-test — zie [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md)
 
 ### **Wat NIET te doen (voorlopig):**
 

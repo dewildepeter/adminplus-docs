@@ -46,7 +46,7 @@ constructor() {
 - [x] `tsc --noEmit`
 - [x] `ng build --configuration production`
 - [x] `npm run lint`
-- [ ] `npm test` (lokaal door gebruiker — Karma draait niet in de sandbox)
+- [x] `npm test` (lokaal door gebruiker — Karma draait niet in de sandbox) — geslaagd
 
 ## Stap 2 — Data-fetching `.subscribe()` (Prioriteit Laag)
 
@@ -54,9 +54,12 @@ constructor() {
 
 ## Stap 3 — Zoneless change detection (grote vervolgstap, apart traject)
 
-Zie [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md) voor het volledige verslag.
+Zie [ZONELESS_MIGRATION.md](../done/ZONELESS_MIGRATION.md) voor het volledige verslag.
 
 - [x] Audit (setTimeout/NgZone/ChangeDetectorRef-scan) — geen risicopunten gevonden, eerdere signal-/OnPush-migraties dekten dit al af.
 - [x] Bootstrap-config — `provideZonelessChangeDetection()` toegevoegd aan `AppModule.providers`, `"zone.js"` uit de build-polyfills gehaald. Geverifieerd via `tsc`, `ng build --configuration production` (polyfills-bundle 36.29 kB → 494 bytes) en `npm run lint`.
-- [ ] Tests — `zone.js/testing` blijft bewust nog in `test.ts`/`package.json` staan; zoneless `TestBed`-tests vereisen `provideZonelessChangeDetection()` per spec-bestand (tientallen bestanden), dit is een aparte sessie met de gebruiker die `npm test` lokaal kan draaien.
-- [ ] Smoke-test (handmatig, door gebruiker) — login/token-refresh, scenario's herberekenen, vaststaand overzicht, Material dialogs/overlays, grafieken. Zie checklist in [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md).
+- [x] Tests — `provideZonelessChangeDetection()` toegevoegd aan alle 55 `.spec.ts`-bestanden (via codemod + prettier). Geverifieerd via `tsc -p src/tsconfig.spec.json` en `npm run lint`.
+- [x] Smoke-test (handmatig, door gebruiker) — login/token-refresh, scenario's herberekenen, vaststaand overzicht, Material dialogs/overlays, grafieken. Uitgevoerd en akkoord.
+- [x] `npm test` (lokaal door gebruiker — Karma draait niet in de sandbox) — geslaagd, de volledige suite werkt met de zoneless `TestBed`-config.
+- [x] Karma-builder migratie — `@angular-devkit/build-angular:karma` (deprecated) vervangen door `@angular/build:karma`, `karma.conf.js` opgeschoond.
+- [x] `zone.js` volledig verwijderd — `nav.component.spec.ts` (enige spec met `fakeAsync`/`tick`/`waitForAsync`) omgezet naar `async`/`await fixture.whenStable()`, daarna `zone.js` verwijderd uit `test.ts`, `angular.json` test-polyfills en `package.json`. Geverifieerd via `tsc` (app+spec), `npm run lint`, `npm run test -- --watch=false` en `npm test` lokaal door de gebruiker — geslaagd.
