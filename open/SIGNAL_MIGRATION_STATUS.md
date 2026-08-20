@@ -228,6 +228,7 @@ De enige plek in de codebase die `router.events` gebruikt is `nav.component.ts`,
 3. ✅ Base components evalueren (bestaan niet meer)
 
 ### **Wat optioneel later te doen:**
+
 4. 🔄 Services evalueren voor signal-based API's (grote refactor)
 
 ### **Wat NIET te doen (voorlopig):**
