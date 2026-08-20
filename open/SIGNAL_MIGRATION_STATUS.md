@@ -165,94 +165,21 @@ readonly dagboekData = toSignal(
 
 ---
 
-### 2. Base Components Refactoring (Prioriteit: Medium)
+### 2. Base Components Refactoring (Prioriteit: Medium) ✅ Voltooid (18 augustus 2026)
 
-**Huidige situatie:**
-
-- `BaseReportComponent` - Gebruikt oude subscription pattern
-- `BaseDetailComponent` - Gebruikt subscriptions voor form valueChanges
-
-**Problemen:**
-
-```typescript
-// BaseDetailComponent:
-protected subscriptions: Subscription[] = [];
-
-ngOnInit(): void {
-    this.thisForm.valueChanges.subscribe(
-        () => (this.displayMessage = this.genericValidator.processMessages(this.thisForm))
-    );
-}
-
-ngOnDestroy(): void {
-    this.subscriptions.forEach(subscr => subscr.unsubscribe());
-}
-```
-
-**Oplossing:**
-
-```typescript
-readonly formChanges = toSignal(this.thisForm.valueChanges);
-
-constructor() {
-    effect(() => {
-        const changes = this.formChanges();
-        if (changes) {
-            this.displayMessage = this.genericValidator.processMessages(this.thisForm);
-        }
-    });
-}
-
-// Geen ngOnDestroy nodig - signals cleanen zichzelf op
-```
-
-**Overwegingen:**
-
-- Check of base components nog wel nodig zijn
-- Veel functionaliteit kan beter in utilities/composables
-- Misschien helemaal verwijderen?
+`BaseReportComponent`/`BaseDetailComponent` bestaan niet meer in `frontend/src/` (geverifieerd via grep, 0 hits) — components zijn eerder al gemigreerd naar het compositie-patroon uit [COMPOSITION_PATTERN.md](COMPOSITION_PATTERN.md). Geen verdere actie nodig.
 
 ---
 
-### 3. Form Value Changes (Prioriteit: Medium)
+### 3. Form Value Changes (Prioriteit: Medium) ✅ Voltooid (20 augustus 2026)
 
-**Bestanden die form valueChanges gebruiken:**
-
-- `base-detail.component.ts`
-- Detail components die hiervan overerven
-
-**Huidige pattern:**
-
-```typescript
-this.thisForm.valueChanges.subscribe(...)
-```
-
-**Signal pattern:**
-
-```typescript
-readonly formValues = toSignal(this.thisForm.valueChanges);
-
-constructor() {
-    effect(() => {
-        const values = this.formValues();
-        // React to changes
-    });
-}
-```
+Alle 12 bestanden met `thisForm.valueChanges.subscribe(...)` (of veld-specifieke `.get(...).valueChanges.subscribe(...)`) zijn gemigreerd naar `toSignal()` + `effect()`, zie [TODO.md](TODO.md) Stap 1 voor de volledige lijst. Voor components waar het form pas in `ngOnInit()` wordt opgebouwd (na de constructor) is een expliciete `Injector` (`inject(Injector)`) meegegeven aan zowel `toSignal()` als `effect()`, omdat beide anders een actieve injection context vereisen die buiten de constructor niet impliciet beschikbaar is. Geverifieerd via `tsc -p src/tsconfig.app.json --noEmit`, `ng build --configuration production` en `npm run lint` (alle drie schoon).
 
 ---
 
-### 4. Router Events (Prioriteit: Laag)
+### 4. Router Events (Prioriteit: Laag) ✅ Voltooid (18 augustus 2026)
 
-**Status:** Deels al opgelost in `NavComponent`
-
-**Check voor andere locaties waar router events worden gebruikt:**
-
-```typescript
-this.router.events.pipe(
-    filter(event => event instanceof NavigationEnd)
-).subscribe(...)
-```
+De enige plek in de codebase die `router.events` gebruikt is `nav.component.ts`, en die volgt al het signal-patroon (`navigationTrigger`-signal wordt geüpdatet in de `NavigationEnd`-subscribe callback, zie regel 43/61-63). Geen andere locaties gevonden — geen verdere actie nodig.
 
 ---
 
@@ -268,20 +195,13 @@ this.router.events.pipe(
    - ✅ Alle tests slagen (22/22)
    - ✅ Deprecated flags verwijderd
 
-### Fase 2 - Evaluatie en Cleanup (Optioneel)
+### Fase 2 - Evaluatie en Cleanup
 
-**Tijdsinvestering:** ~4-6 uur
+1. ✅ **Form valueChanges** — Voltooid (20 augustus 2026), zie sectie 3 hierboven.
 
-1. 🔄 **Form valueChanges** (indien prioriteit)
-   - Evalueer base-detail component
-   - Update naar toSignal() pattern
+2. ✅ **Base components review** — Voltooid, zie sectie 2 hierboven (bestaan niet meer).
 
-2. 🔄 **Base components review**
-   - Bepaal of ze nog nodig zijn
-   - Refactor of verwijder
-   - Update alle child components
-
-3. 🔄 **Data fetching strategie**
+3. 🔄 **Data fetching strategie** (optioneel, niet aanbevolen — zie sectie 1)
    - Besluit: behouden of migreren?
    - Als migreren: service laag eerst updaten
    - Test grondig
@@ -304,11 +224,10 @@ this.router.events.pipe(
 ### **Wat is voltooid:**
 
 1. ✅ Route data → `toSignal()` (2 bestanden, alle tests slagen!) 🎉
+2. ✅ Form valueChanges → `toSignal()` + `effect()` (12 bestanden, 20 augustus 2026)
+3. ✅ Base components evalueren (bestaan niet meer)
 
 ### **Wat optioneel later te doen:**
-
-2. 🔄 Form valueChanges migreren (low priority)
-3. 🔄 Base components evalueren (kunnen waarschijnlijk weg)
 4. 🔄 Services evalueren voor signal-based API's (grote refactor)
 
 ### **Wat NIET te doen (voorlopig):**
@@ -326,7 +245,7 @@ this.router.events.pipe(
 - ✅ State Services: 100% signals
 - ✅ Report Components: ~85% signal patterns
 - ✅ Route handling: 100% signals (was 30%, nu voltooid!)
-- ⚠️ Form handling: ~20% signals
+- ✅ Form handling: 100% signals (was ~20%, nu voltooid!)
 - ⚠️ Data fetching: 0% signals (subscribe pattern - bewust niet gemigreerd)
 
 **Voltooide taken:**
@@ -334,11 +253,11 @@ this.router.events.pipe(
 - ✅ Route parameter handling: 2-3 uur (KLAAR)
 - ✅ Core state services signals: KLAAR
 - ✅ UI state in components: KLAAR
+- ✅ Form valueChanges migratie: KLAAR (20 augustus 2026)
+- ✅ Base component cleanup: KLAAR (bestaan niet meer)
 
 **Geschatte resterende werk (optioneel):**
 
-- Form valueChanges migratie: 2-4 uur (OPTIONEEL)
-- Base component cleanup: 4-6 uur (OPTIONEEL)
 - Volledige data fetching migratie: 20+ uur (NIET AANBEVOLEN)
 - Zoneless migration: 40+ uur (WACHT tot Angular 22+)
 
