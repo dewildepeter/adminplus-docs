@@ -1,39 +1,59 @@
 # Zoneless Change Detection (backlog)
 
-**Status:** 📋 Backlog — niet gestart. Geen harde noodzaak, wel een logische vervolgstap na de OnPush-migratie.
+**Status:** 🟡 Deels voltooid (20 augustus 2026) — productie-bootstrap draait zoneless; test-infrastructuur draait nog op `zone.js` (bewust, zie onderaan).
 **Gerelateerd:** [ONPUSH_MIGRATION_PLAN.md](../done/ONPUSH_MIGRATION_PLAN.md), [SIGNAL_MIGRATION_STATUS.md](../open/SIGNAL_MIGRATION_STATUS.md)
 
 ## Waarom dit nu relevant is
 
-Na de OnPush/`Eager`-migratie (18 augustus 2026, zie [ONPUSH_MIGRATION_PLAN.md](../done/ONPUSH_MIGRATION_PLAN.md)) schrijft vrijwel elk async data-pad (`.subscribe()`-callback) al naar minstens één signal die in de template gelezen wordt. Dat is precies het mechanisme waarop Angular's zoneless change detection leunt (`provideZonelessChangeDetection()`): CD wordt gepland door signal-writes, `markForCheck()`, de `async` pipe en component-eigen event listeners — niet door Zone.js' patches op `setTimeout`/`Promise`/DOM-events. De app staat er dus beter voor dan gemiddeld om dit te doen, maar het is nog niet gedaan.
+Na de OnPush/`Eager`-migratie (18 augustus 2026, zie [ONPUSH_MIGRATION_PLAN.md](../done/ONPUSH_MIGRATION_PLAN.md)) schrijft vrijwel elk async data-pad (`.subscribe()`-callback) al naar minstens één signal die in de template gelezen wordt. Dat is precies het mechanisme waarop Angular's zoneless change detection leunt (`provideZonelessChangeDetection()`): CD wordt gepland door signal-writes, `markForCheck()`, de `async` pipe en component-eigen event listeners — niet door Zone.js' patches op `setTimeout`/`Promise`/DOM-events. De app staat er dus beter voor dan gemiddeld om dit te doen, en dat is bevestigd door de audit hieronder.
 
-## Huidige staat
+## Uitgevoerd (20 augustus 2026)
 
-- `angular.json` → `"polyfills": ["zone.js", "@angular/localize/init"]` in zowel de `build`- als (vermoedelijk) `test`-configuratie.
-- `package.json` → `"zone.js": "^0.16.2"` dependency.
-- `src/test.ts` → `import 'zone.js/testing';`.
-- `src/main.ts` → bootstrapt via `platformBrowserDynamic().bootstrapModule(AppModule)` (klassieke NgModule-stijl, geen `bootstrapApplication()` met een `ApplicationConfig`/`app.config.ts`).
-- Geen `provideZonelessChangeDetection()` of `NgZone`-gerelateerde configuratie aanwezig.
+### 1. Audit
 
-## Bekende risicopunten (gevonden tijdens een korte scan, nog niet geverifieerd)
+Gecontroleerd met `grep` op `setTimeout`/`setInterval`/`NgZone`/`ApplicationRef`/`ChangeDetectorRef` in `frontend/src/app/**` (exclusief specs):
 
-1. **`auth.service.ts`** — `scheduleDelayedRefresh()` gebruikt een kale `setTimeout(...)` om `refreshToken().subscribe(...)` te triggeren. Moet gecontroleerd worden of het resultaat van deze refresh ooit een signal/template raakt (bv. ingelogde status, token-vervaldatum in de UI) — zo ja, dan moet die state expliciet naar een signal.
-2. **`scenario-compare.component.ts`** — de `setTimeout` + handmatige `cdr.detectChanges()` workaround (voor `ExpressionChangedAfterItHasBeenCheckedError`) moet opnieuw beoordeeld worden. De `signal.set()`-calls binnen dezelfde callback plannen zelf al een CD-cyclus onder zoneless, dus `detectChanges()` is dan vermoedelijk overbodig (maar onschadelijk om te laten staan).
-3. **`scenario-list.component.ts`** (2x) en **`vaststaand-overzicht.component.ts`** (1x) gebruiken ook `setTimeout(...)` — nog niet geaudit of hun callbacks een signal raken.
-4. **NgModule-bootstrap** — `provideZonelessChangeDetection()` moet toegevoegd worden aan `AppModule`'s `providers`, niet aan een `app.config.ts` (die bestaat niet in dit project).
-5. **Karma/`test.ts`** — moet omgezet worden naar een zoneless test-setup (`provideZonelessChangeDetection()` in de `TestBed`-configuratie i.p.v. `zone.js/testing` importeren). Let op: Karma/ChromeHeadless kan sowieso niet in de huidige sandbox-omgeving draaien (zie repo-memory) — dit moet lokaal door de gebruiker geverifieerd worden.
-6. **Angular Material/CDK** — sommige CDK-internals roepen nog `_ngZone.run()` aan; dit wordt een no-op onder zoneless (`NoopNgZone`) en zou geen probleem moeten zijn, maar overlay/dialog-positionering, drag-drop en dergelijke interactieve CDK-features verdienen een handmatige smoke-test.
-7. **Router** — navigatie-getriggerde change detection loopt via `RouterOutlet`'s eigen `markForCheck()`-aanroepen, dit zou zoneless-compatibel moeten zijn, maar nog niet expliciet getest.
-8. **Derde partijen** (`chart.js`/`ng2-charts`) — beheren hun eigen render-loop buiten Angular's CD om; zolang chart-events geen Angular-signal/state direct muteren zonder `markForCheck()`/signal-write, zou dit geen probleem moeten geven. Nog niet geverifieerd.
+- **`auth.service.ts`** (`scheduleDelayedRefresh()`, kale `setTimeout`) — geeft geen enkele signal/state door die ergens reactief gelezen wordt; `refreshToken()`'s succes-pad muteert alleen de token in `localStorage`, niet `currentUser`. `nav.component.ts`'s `isAuthenticated`-computed herberekent sowieso alleen op `navigationTrigger` (routernavigatie), niet op een timer-tick — dus geen gedragsverandering onder zoneless, ook onder zone.js triggerde deze timer nooit zelf een zichtbare UI-update.
+- **`scenario-list.component.ts`** (2x `setTimeout`) — beide callbacks doen direct `this.recalculationProgress.set(...)` / `this.errorMessage.set(...)`, dus zijn al zoneless-safe (signal-writes plannen zelf CD, ongeacht zone.js).
+- **`vaststaand-overzicht.component.ts`** (1x `setTimeout`) — callback doet `this.loading.set(false)`, ook al zoneless-safe.
+- **`scenario-compare.component.ts`** — de eerder gedocumenteerde `cdr.detectChanges()` + `setTimeout`-workaround is al verwijderd tijdens de OnPush-migratie (18 augustus); 0 treffers meer voor `setTimeout`/`ChangeDetectorRef` in dit bestand.
+- **`NgZone`/`ApplicationRef`** — 0 treffers in productiecode; alleen in een paar `.spec.ts`-bestanden (`ChangeDetectorRef` als test-mock), irrelevant voor productiegedrag.
 
-## Voorgestelde aanpak (gefaseerd, naar analogie van de OnPush-migratie)
+Conclusie: geen van de eerder vermoede risicopunten vereist code-aanpassingen — de eerdere signal-/OnPush-migraties hadden dit al afgedekt.
 
-1. **Audit**: grep op `setTimeout`/`setInterval`/`addEventListener`/raw `Promise` buiten Angular's eigen event-binding, en controleer per treffer of het resultaat een signal/`markForCheck()` raakt.
-2. **Bootstrap**: voeg `provideZonelessChangeDetection()` toe aan `AppModule.providers`, verwijder `"zone.js"` uit `angular.json`'s `polyfills` (build + test config) en uit `package.json`.
-3. **Tests**: vervang `zone.js/testing` in `test.ts` door de juiste zoneless `TestBed`-configuratie; laat de gebruiker `npm test` lokaal draaien (kan niet in deze sandbox).
-4. **Smoke-test**: handmatig de belangrijkste schermen doorlopen (login/token-refresh, scenario-compare, scenario-list, vaststaand-overzicht, Material dialogs/overlays, charts) — dit type regressie ("UI update niet") is onzichtbaar voor `tsc`/`ng build`/lint.
-5. **Documentatie**: resultaten vastleggen in dit bestand en in [SIGNAL_MIGRATION_STATUS.md](../open/SIGNAL_MIGRATION_STATUS.md) zodra uitgevoerd.
+### 2. Bootstrap
 
-## Niet nu gedaan omdat
+- `frontend/src/app/app.module.ts` → `provideZonelessChangeDetection()` toegevoegd aan `AppModule.providers` (naast de bestaande `provideHttpClient(...)`).
+- `frontend/angular.json` → `"zone.js"` verwijderd uit de **build**-target se `polyfills`-array (blijft wel staan in de **test**-target, zie hieronder).
+- Geverifieerd: `tsc -p src/tsconfig.app.json --noEmit` (schoon), `npm run lint` (schoon), `ng build --configuration production` — build slaagt en de polyfills-bundle kromp van 36.29 kB naar 494 bytes (zone.js zit niet meer in de productie-bundle).
 
-Dit is een cross-cutting wijziging (bootstrap + test-infrastructuur + een aantal specifieke call sites) met een grotere blast radius dan de per-component OnPush-migratie, en verdient een eigen expliciet akkoord en aparte verificatieronde in plaats van "en passant" meegenomen te worden.
+## Bewust nog niet gedaan: test-infrastructuur
+
+`src/test.ts` importeert nog `zone.js/testing` en `angular.json`'s **test**-target polyfills bevat nog `"zone.js"`; `package.json` behoudt de `zone.js`-dependency. Reden om dit nu niet aan te pakken:
+
+- Zoneless `TestBed`-tests vereisen `provideZonelessChangeDetection()` in de `providers`-array van **elke individuele** `TestBed.configureTestingModule(...)`-call — dat raakt tientallen `.spec.ts`-bestanden, niet alleen `test.ts`.
+- Karma/ChromeHeadless kan sowieso niet in deze sandbox-omgeving draaien (snap/apparmor-restrictie, zie repo-memory) — een wijziging van deze omvang kan hier niet per-bestand geverifieerd worden voordat die wordt vastgelegd.
+- Een zoneless productie-app met zone.js-gebaseerde tests is een geldige, veelgebruikte tussenfase: `TestBed`'s `fixture.detectChanges()` triggert CD altijd handmatig ongeacht zone/zoneless, dus bestaande tests blijven werken zolang ze niet impliciet op automatische zone-detectie leunen.
+
+**Vervolgstap (aparte sessie, met de gebruiker die lokaal `npm test` kan draaien):** `provideZonelessChangeDetection()` toevoegen per spec-bestand (of een gedeelde test-helper/`TestBed`-wrapper), dan `zone.js/testing` uit `test.ts` en `"zone.js"` uit de test-polyfills en `package.json` verwijderen, en de hele suite lokaal laten draaien om regressies te vinden.
+
+## Nog te doen: handmatige smoke-test
+
+De volgende schermen zijn **niet** geverifieerd door een build/lint/tsc-run (dat soort regressies — "UI update niet" — is daar onzichtbaar voor) en verdienen een korte handmatige controle door de gebruiker in de draaiende dev-omgeving:
+
+1. Login + stilzwijgende token-refresh (laat de sessie een tijdje open staan, of verkort de refresh-drempel tijdelijk, en check dat uitloggen/redirect bij verlopen token nog steeds werkt).
+2. Scenario's herberekenen (`scenario-list.component.ts`) — voortgangsbericht en foutmeldingen moeten nog steeds live bijwerken.
+3. Vaststaand overzicht — laadindicator moet nog steeds verdwijnen na het laden.
+4. Angular Material dialogs/overlays (CDK `_ngZone.run()` wordt een no-op onder zoneless) — positionering/openen/sluiten van modals controleren.
+5. Grafieken (`chart.js`/`ng2-charts`) — check dat interactieve chart-updates nog steeds de rest van de UI verversen indien nodig.
+
+Resultaten hier documenteren zodra uitgevoerd.
+
+## Oorspronkelijke risicoanalyse (voor de audit hierboven, ter referentie)
+
+- `angular.json` had `"polyfills": ["zone.js", "@angular/localize/init"]` in zowel de `build`- als `test`-configuratie (nu alleen nog in `test`).
+- `package.json` had (en heeft nog) de `"zone.js": "^0.16.2"` dependency (nodig voor de test-target).
+- `src/main.ts` bootstrapt via `platformBrowserDynamic().bootstrapModule(AppModule)` (klassieke NgModule-stijl, geen `bootstrapApplication()`/`app.config.ts`) — `provideZonelessChangeDetection()` is daarom in `AppModule.providers` gezet in plaats van in een `ApplicationConfig`.
+- Angular Material/CDK-internals die nog `_ngZone.run()` aanroepen worden onder zoneless een no-op (`NoopNgZone`); dit zou geen probleem moeten geven maar staat op de handmatige smoke-test-lijst hierboven.
+- Router-navigatie loopt via `RouterOutlet`'s eigen `markForCheck()`-aanroepen, zoneless-compatibel.
+- `chart.js`/`ng2-charts` beheren hun eigen render-loop buiten Angular's CD om; zolang chart-events geen Angular-state direct muteren zonder signal-write, geeft dit geen probleem.

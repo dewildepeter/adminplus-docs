@@ -54,4 +54,9 @@ constructor() {
 
 ## Stap 3 — Zoneless change detection (grote vervolgstap, apart traject)
 
-- [ ] Zie het al uitgewerkte gefaseerde plan in [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md) (audit → bootstrap-config → tests → smoke-test → documentatie). Nog niet gestart, vereist apart akkoord vanwege de grotere impact.
+Zie [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md) voor het volledige verslag.
+
+- [x] Audit (setTimeout/NgZone/ChangeDetectorRef-scan) — geen risicopunten gevonden, eerdere signal-/OnPush-migraties dekten dit al af.
+- [x] Bootstrap-config — `provideZonelessChangeDetection()` toegevoegd aan `AppModule.providers`, `"zone.js"` uit de build-polyfills gehaald. Geverifieerd via `tsc`, `ng build --configuration production` (polyfills-bundle 36.29 kB → 494 bytes) en `npm run lint`.
+- [ ] Tests — `zone.js/testing` blijft bewust nog in `test.ts`/`package.json` staan; zoneless `TestBed`-tests vereisen `provideZonelessChangeDetection()` per spec-bestand (tientallen bestanden), dit is een aparte sessie met de gebruiker die `npm test` lokaal kan draaien.
+- [ ] Smoke-test (handmatig, door gebruiker) — login/token-refresh, scenario's herberekenen, vaststaand overzicht, Material dialogs/overlays, grafieken. Zie checklist in [ZONELESS_MIGRATION.md](../backlog/ZONELESS_MIGRATION.md).
